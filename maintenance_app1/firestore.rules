@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Tickets ─────────────────────────────────────────────────────────────
+    match /tickets/{ticketId} {
+      // Lecture : tout utilisateur connecté
+      allow read: if request.auth != null;
+
+      // Création : tout utilisateur connecté (moniteurs)
+      allow create: if request.auth != null;
+
+      // Mise à jour : technicien assigné OU responsable
+      allow update: if request.auth != null && (
+        request.auth.token.email == resource.data.assignedMechanic ||
+        isManager()
+      );
+
+      // Suppression : responsable uniquement
+      allow delete: if isManager();
+    }
+
+    // ── Utilisateurs ────────────────────────────────────────────────────────
+    match /users/{userId} {
+      // Lecture de son propre profil OU responsable
+      allow read: if request.auth != null && (
+        request.auth.uid == userId || isManager()
+      );
+
+      // Création lors de la première connexion
+      allow create: if request.auth != null &&
+                       request.auth.uid == userId;
+
+      // Mise à jour : soi-même OU responsable
+      allow update: if request.auth != null && (
+        request.auth.uid == userId || isManager()
+      );
+
+      allow delete: if isManager();
+    }
+
+    // ── Fonction helper ─────────────────────────────────────────────────────
+    function isManager() {
+      return request.auth != null &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid))
+               .data.role == 'manager';
+    }
+  }
+}
